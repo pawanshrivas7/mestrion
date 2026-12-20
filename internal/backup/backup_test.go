@@ -983,3 +983,49 @@ func TestRestoreCompatibilityWithV061Archive(t *testing.T) {
 		t.Fatalf("force restore settings = %q, %v", got, err)
 	}
 }
+
+
+func TestCreateExcludesBackupCachesAndLogs(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), `{"model":"sonnet"}`)
+	writeFile(t, filepath.Join(home, ".claude/skills/review/SKILL.md"), "# Review")
+	writeFile(t, filepath.Join(home, ".claude/projects/demo/session.jsonl"), `{"type":"user"}`+"\n")
+	writeFile(t, filepath.Join(home, ".claude/debug/log.txt"), "debug output")
+	writeFile(t, filepath.Join(home, ".claude/backups/cache.db"), "cached data")
+
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	result, err := Create(Options{
+		Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if result.Manifest.Files != 3 {
+		t.Fatalf("manifest file count = %d, want 3", result.Manifest.Files)
+	}
+
+	manifest, files := readTar(t, archive)
+	for _, excluded := range []string{
+		"files/.claude/debug/log.txt",
+		"files/.claude/backups/cache.db",
+	} {
+		if _, ok := files[excluded]; ok {
+			t.Errorf("archive should not contain excluded path %s", excluded)
+		}
+	}
+	for _, retained := range []string{
+		"files/.claude/settings.json",
+		"files/.claude/skills/review/SKILL.md",
+		"files/.claude/projects/demo/session.jsonl",
+	} {
+		if _, ok := files[retained]; !ok {
+			t.Errorf("archive is missing retained path %s", retained)
+		}
+	}
+	if len(files) != 3 {
+		t.Errorf("archive contains %d payload files, want 3", len(files))
+	}
+	if len(manifest.Agents) != 1 || manifest.Agents[0].ID != "claude" || manifest.Agents[0].Files != 3 {
+		t.Errorf("unexpected agent manifest summary: %+v", manifest.Agents)
+	}
+}
