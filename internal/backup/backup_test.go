@@ -984,7 +984,6 @@ func TestRestoreCompatibilityWithV061Archive(t *testing.T) {
 	}
 }
 
-
 func TestCreateExcludesBackupCachesAndLogs(t *testing.T) {
 	home := t.TempDir()
 	writeFile(t, filepath.Join(home, ".claude/settings.json"), `{"model":"sonnet"}`)
